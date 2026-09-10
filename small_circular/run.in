@@ -1,0 +1,81 @@
+################################################################################
+# Finite-size circular test: same reduced physics as experimental_ratio_model
+################################################################################
+
+units           lj
+dimension       2
+boundary        f f p
+atom_style      hybrid bond sphere dipole
+special_bonds   lj 1 1 1 coul 1 1 1
+comm_modify     vel yes
+neigh_modify    one 10000
+
+variable        data_file index small_circular_network.data
+variable        boundary_radius index 15.0
+variable        boundary_width index 1.0
+variable        Lambda index 0.05
+variable        Omega index 1.0
+variable        Kcontact index 100.0
+variable        Dstar index 0.0333333333333333
+variable        Kref index 0.03
+variable        dt index 0.002
+variable        cycles index 10
+variable        dump_every index 20
+variable        sample_every index 16
+
+read_data       ${data_file}
+set             group all diameter ${Dstar}
+
+bond_style      harmonic
+bond_coeff      1 0.5 1.0
+
+pair_style      hybrid/overlay gran/hertz/history ${Kcontact} NULL 10.0 NULL 0.5 1 lj/cut/dipole/cut 0.0 10.0
+pair_coeff      * * gran/hertz/history
+pair_coeff      * * lj/cut/dipole/cut 1.0 1.0
+
+timestep        ${dt}
+
+variable        on_edge atom "sqrt(x^2+y^2) >= v_boundary_radius-v_boundary_width"
+group           g_bound variable on_edge
+group           g_mobile subtract all g_bound
+
+velocity        all set 0.0 0.0 0.0
+set             group g_bound omega 0.0 0.0 0.0
+fix             freeze g_bound setforce 0.0 0.0 0.0
+fix             overdamped g_mobile brownian 1.0 48279 gamma_t 1.0 rng none
+fix             plane all enforce2d
+fix             matrix_anchor g_mobile spring/self ${Kref} xy
+fix_modify      matrix_anchor energy yes
+
+fix             reference all store/state 0 x y
+variable        dx atom x-f_reference[1]
+variable        dy atom y-f_reference[2]
+variable        r02 atom f_reference[1]^2+f_reference[2]^2+1.0e-30
+variable        r0 atom sqrt(v_r02)
+variable        u2 atom v_dx^2+v_dy^2
+variable        vr atom (vx*f_reference[1]+vy*f_reference[2])/v_r0
+variable        vt atom (-vx*f_reference[2]+vy*f_reference[1])/v_r0
+variable        speed atom sqrt(vx^2+vy^2)
+compute         response all reduce ave v_u2 v_vr v_vt v_speed
+fix             metrics all ave/time ${sample_every} 1 ${sample_every} c_response[1] c_response[2] c_response[3] c_response[4] file metrics.dat
+
+variable        mu equal sqrt(v_Lambda)
+set             type 1 dipole ${mu} 0.0 0.0
+variable        mu_x atom v_mu*cos(v_Omega*step*v_dt)
+variable        mu_y atom v_mu*sin(v_Omega*step*v_dt)
+fix             rotate_dipoles all set 1 0 group all dipole v_mu_x v_mu_y 0.0
+
+variable        movable atom gmask(g_mobile)
+write_dump      all custom reference.dump id x y v_movable modify sort id format float %.12g
+dump            tracks all custom ${dump_every} trajectory.dump id x y vx vy v_dx v_dy
+dump_modify     tracks sort id format float %.10g
+
+variable        period_star equal 2.0*PI/v_Omega
+variable        nsteps equal ceil(v_cycles*v_period_star/v_dt)
+variable        Lambda_out equal ${Lambda}
+variable        Omega_out equal ${Omega}
+thermo_style    custom step time atoms pe v_Lambda_out v_Omega_out v_period_star
+thermo_modify   flush yes norm no
+thermo          1000
+run             ${nsteps}
+write_restart   final.restart

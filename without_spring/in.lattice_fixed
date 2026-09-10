@@ -1,0 +1,117 @@
+################################################################################
+# Triangular dipole spring network - Magnetic Particle-Spring Composite
+################################################################################
+
+units           cgs
+dimension       2
+boundary        p p p
+
+atom_style      hybrid sphere dipole
+
+special_bonds   lj 0 0 0 coul 0 0 1
+comm_modify     vel yes
+neigh_modify    one 10000
+
+read_data       ./triangular_network.data
+
+pair_style     hybrid/overlay gran/hertz/history 400.0 NULL 10.0 NULL 0.5 1 lj/cut/dipole/cut 0.0 10.0
+pair_coeff     * * gran/hertz/history
+pair_coeff      * * lj/cut/dipole/cut 1.0 1.0
+
+#bond_style      harmonic
+#bond_coeff      1 0.0 1.0
+
+#pair_style      hybrid/overlay lj/cut/dipole/cut 0.0 10.0
+#pair_coeff      * * lj/cut/dipole/cut 1.0 1.0
+
+minimize       1.0e-5 1.0e-7 1000 1000
+
+################################################################################
+#                             Simulation settings
+################################################################################
+
+variable        tstepsize equal 1e-3
+timestep        ${tstepsize}
+
+compute myTemp all temp
+
+fix 1 all nvt temp 300.0 300.0 100.0
+
+fix_modify 1 temp myTemp
+
+#fix             1 all nvt/sphere disc
+fix             2 all langevin 0.001 0.001 1e3 48279 omega yes
+fix             3 all enforce2d
+
+################################################################################
+#                         Fix outermost boundary particles
+################################################################################
+# Outermost lattice layer in this data set:
+# x = ±9.75 OR y = ±8.22724134
+
+#variable        x_max equal 9.75000000 
+#variable        y_max equal 8.22724134
+
+#region          r_left   block -${x_max} -${x_max} INF INF INF INF units box
+#region          r_right  block  ${x_max}  ${x_max} INF INF INF INF units box
+#region          r_bot    block INF INF -${y_max} -${y_max} INF INF units box
+#region          r_top    block INF INF  ${y_max} ${y_max} INF INF units box
+
+#group           g_left   region r_left
+#group           g_right  region r_right
+#group           g_bot    region r_bot
+#group           g_top    region r_top
+#group           g_bound  union g_left g_right g_bot g_top
+#group           g_mobile subtract all g_bound
+
+# Integrate/damp only mobile atoms
+#fix             1 all nve/sphere disc
+#fix             2 all langevin 0.001 0.001 1e3 48279 omega yes
+#fix             3 all enforce2d
+
+# keep boundary velocities/spins zero
+#velocity        g_bound set 0.0 0.0 0.0
+#set             group g_bound omega 0.0 0.0 0.0
+
+################################################################################
+# --- Elastic box walls (2D) ---
+# harmonic wall force: F = -k*(r-rc) for atoms beyond wall cutoff
+# choose k_wall to tune stiffness (larger = stiffer wall)
+################################################################################
+#variable        k_wall equal 50.0
+#variable        rc_wall equal 0.5
+
+#fix             wleft  all wall/harmonic xlo EDGE ${k_wall} ${rc_wall}
+#fix             wright all wall/harmonic xhi EDGE ${k_wall} ${rc_wall}
+#fix             wbot   all wall/harmonic ylo EDGE ${k_wall} ${rc_wall}
+#fix             wtop   all wall/harmonic yhi EDGE ${k_wall} ${rc_wall}
+
+
+################################################################################
+#                              Magnetic response
+################################################################################
+
+variable        mu equal 1e-3
+set             type 1 dipole ${mu} 0 0
+
+variable        period equal 10000
+variable        cycles equal 10
+
+variable        mu_x atom v_mu*cos(2*PI*step*v_tstepsize/v_period)
+variable        mu_y atom v_mu*sin(2*PI*step*v_tstepsize/v_period)
+fix             4 all set 1 0 group all dipole v_mu_x v_mu_y 0.0
+
+################################################################################
+# Output
+################################################################################
+thermo_style    custom step temp etotal pe ke press pxx pyy pzz pxy pxz pyz
+thermo_modify   flush yes norm no
+thermo          10
+
+dump            1 all custom 10 dump.xyz id type x y diameter mass mux muy
+
+################################################################################
+# Run
+################################################################################
+variable        nsteps equal v_cycles*v_period/${tstepsize}
+run             ${nsteps}

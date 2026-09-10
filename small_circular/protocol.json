@@ -1,0 +1,20 @@
+{
+  "geometry": "circular triangular lattice",
+  "radius": 15.0,
+  "particles": 823,
+  "mobile_particles": 715,
+  "fixed_particles": 108,
+  "boundary_width": 1.0,
+  "a_star": 1.0,
+  "d_star": 0.03333333333333333,
+  "a_over_d": 30.0,
+  "Lambda": 0.05,
+  "Omega": 1.0,
+  "Kref": 0.03,
+  "Kcontact": 100.0,
+  "dt": 0.002,
+  "field_periods": 10,
+  "trajectory_every_steps": 20,
+  "trajectory_time_spacing": 0.04,
+  "fit_window_field_periods": [6, 10]
+}
