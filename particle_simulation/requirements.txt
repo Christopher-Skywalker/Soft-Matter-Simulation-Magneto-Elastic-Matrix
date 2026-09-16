@@ -1,0 +1,4 @@
+numpy>=1.24
+matplotlib>=3.7
+pillow>=9
+# Optional acceleration for high-frequency runs: numba>=0.59
