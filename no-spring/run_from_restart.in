@@ -1,0 +1,38 @@
+units           lj
+dimension       2
+atom_style      hybrid sphere dipole
+
+variable        restart_file index restart.bin
+variable        Omega index 5.0
+variable        dt equal 0.000005
+variable        target_time equal 20.0*2.0*PI/${Omega}
+variable        dump_every equal round((2.0*PI/${Omega})/(100.0*v_dt))
+variable        restart_every equal round((2.0*PI/${Omega})/v_dt)
+
+read_restart    ${restart_file}
+pair_coeff      * * gran/hertz/history
+pair_coeff      * * lj/cut/dipole/cut 1.0 1.0
+timestep        ${dt}
+comm_modify     vel yes
+neigh_modify    one 10000 every 1 delay 0 check yes
+
+velocity        all set 0.0 0.0 0.0
+fix             overdamped all brownian 1.0 48279 gamma_t 1.0 rng none
+fix             plane all enforce2d
+variable        mu equal 0.1
+set             type 1 dipole ${mu} 0.0 0.0
+variable        mu_x atom v_mu*cos(${Omega}*time)
+variable        mu_y atom v_mu*sin(${Omega}*time)
+fix             rotate all set 1 0 group all dipole v_mu_x v_mu_y 0.0
+
+variable        remaining equal v_target_time-time
+variable        nsteps equal ceil(v_remaining/v_dt)
+dump            tracks all custom ${dump_every} trajectory.dump id x y fx fy
+dump_modify     tracks sort id format float %.10g
+restart         ${restart_every} restart.1 restart.2
+variable        Omega_out equal ${Omega}
+thermo_style    custom step time atoms pe v_Omega_out
+thermo_modify   flush yes norm no lost error
+thermo          ${dump_every}
+run             ${nsteps}
+write_restart   final.restart
